@@ -6,7 +6,7 @@ import { api } from '@/api'
 import EmptyState from '@/components/EmptyState.vue'
 import QuestionCard from '@/components/QuestionCard.vue'
 import { usePracticeStore } from '@/stores/practice'
-import type { Question } from '@/types/api'
+import type { PageResult, Question } from '@/types/api'
 import { formatLocalDateTime, formatMs } from '@/utils/time'
 
 const practice = usePracticeStore()
@@ -34,10 +34,29 @@ const questionYears = ref<string[]>([])
 const questionSources = ref<string[]>([])
 const questionJoinDates = ref<string[]>([])
 const error = ref('')
+const orderPage = ref<PageResult<Question> | null>(null)
+const jumpPage = ref(1)
 
 const current = computed(() => questions.value[currentIndex.value])
 const progress = computed(() => questions.value.length ? `${currentIndex.value + 1} / ${questions.value.length}` : '0 / 0')
 const analysisImageSrc = computed(() => imageSrc(analysisForm.value.imageBase64))
+const totalOrderPages = computed(() => {
+  if (!orderPage.value) return 1
+  return Math.max(1, Math.ceil(orderPage.value.total / orderPage.value.pageSize))
+})
+
+async function fetchOrderPage(pageNum: number) {
+  const page = await api.orderList({
+    ...filters.value,
+    pageNum,
+    analysisScope: analysisScope.value,
+    orderDirection: orderDirection.value,
+  })
+  orderPage.value = page
+  filters.value.pageNum = page.pageNum
+  jumpPage.value = page.pageNum
+  questions.value = page.list
+}
 
 async function loadQuestions() {
   loading.value = true
@@ -53,12 +72,9 @@ async function loadQuestions() {
     }
     if (mode.value === 'wrong') questions.value = await api.wrongList(filters.value)
     if (mode.value === 'order') {
-      const page = await api.orderList({
-        ...filters.value,
-        analysisScope: analysisScope.value,
-        orderDirection: orderDirection.value,
-      })
-      questions.value = page.list
+      await fetchOrderPage(1)
+    } else {
+      orderPage.value = null
     }
     practice.setCurrentQuestion(0, questions.value[0])
   } catch (e) {
@@ -66,6 +82,26 @@ async function loadQuestions() {
   } finally {
     loading.value = false
   }
+}
+
+async function goOrderPage(pageNum: number) {
+  if (!orderPage.value) return
+  const next = Math.min(totalOrderPages.value, Math.max(1, pageNum))
+  loading.value = true
+  error.value = ''
+  practice.resetPracticeRun()
+  try {
+    await fetchOrderPage(next)
+    practice.setCurrentQuestion(0, questions.value[0])
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '取题失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function jumpToOrderPage() {
+  await goOrderPage(Number(jumpPage.value) || 1)
 }
 
 function toggleOption(option: string) {
@@ -265,7 +301,7 @@ onMounted(async () => {
         <p>刷题</p>
         <h1>随机、顺序或错题训练</h1>
       </div>
-      <button class="primary-button" type="button" @click="loadQuestions">
+      <button class="primary-button" type="button" @click="loadQuestions()">
         <RotateCcw :size="17" />
         {{ loading ? '加载中...' : '取题' }}
       </button>
@@ -294,7 +330,7 @@ onMounted(async () => {
         <option v-for="joinDate in questionJoinDates" :key="joinDate" :value="joinDate">{{ joinDate }}</option>
       </select>
       <input v-if="mode !== 'order'" v-model.number="filters.size" min="1" max="50" type="number" placeholder="数量" />
-      <input v-if="mode === 'order'" v-model.number="filters.pageNum" min="1" type="number" placeholder="页码" />
+      <input v-if="mode === 'order'" v-model.number="filters.pageSize" min="1" max="100" type="number" placeholder="数量" />
     </div>
 
     <div v-if="mode === 'random' || mode === 'order'" class="random-scope-panel glass-card">
@@ -386,6 +422,18 @@ onMounted(async () => {
           <button class="ghost-button" type="button" :disabled="currentIndex >= questions.length - 1" @click="nextQuestion(1)">下一题</button>
         </div>
       </aside>
+    </div>
+
+    <div v-if="mode === 'order' && orderPage" class="pager question-pager practice-page-pager glass-card">
+      <span class="pager-total">共 {{ orderPage.total }} 题</span>
+      <button class="ghost-button" type="button" :disabled="loading || orderPage.pageNum <= 1" @click="goOrderPage(orderPage.pageNum - 1)">上一页</button>
+      <span>{{ orderPage.pageNum }} / {{ totalOrderPages }}</span>
+      <button class="ghost-button" type="button" :disabled="loading || orderPage.pageNum >= totalOrderPages" @click="goOrderPage(orderPage.pageNum + 1)">下一页</button>
+      <form class="pager-control" @submit.prevent="jumpToOrderPage">
+        <span>跳至</span>
+        <input v-model.number="jumpPage" min="1" :max="totalOrderPages" type="number" />
+        <button class="ghost-button" type="submit" :disabled="loading">跳转</button>
+      </form>
     </div>
   </section>
 </template>

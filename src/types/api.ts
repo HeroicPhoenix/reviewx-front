@@ -102,6 +102,22 @@ export interface AnswerRecordStat {
   averageDurationMs: number
 }
 
+export interface QuestionCategoryStat {
+  category: string
+  count: number
+}
+
+export interface QuestionDailyStat {
+  date: string
+  count: number
+}
+
+export interface QuestionOverviewStat {
+  totalCount: number
+  categoryCounts: QuestionCategoryStat[]
+  dailyCounts: QuestionDailyStat[]
+}
+
 export interface UserAccount {
   userId: number
   username: string

@@ -9,6 +9,7 @@ import type {
   PageResult,
   Question,
   QuestionImportResult,
+  QuestionOverviewStat,
   QuestionJsonExport,
   QuestionJsonImportResult,
   QuestionTransferScope,
@@ -64,6 +65,8 @@ export const api = {
   questionYears: () => request<string[]>(http.get('/api/question/yearList')),
   questionSources: () => request<string[]>(http.get('/api/question/sourceList')),
   questionJoinDates: () => request<string[]>(http.get('/api/question/joinDateList')),
+  questionOverviewStat: () =>
+    request<QuestionOverviewStat>(http.get('/api/question/overviewStat')),
   questionDetail: (questionId: string) =>
     request<Question>(http.get('/api/question/detail', { params: { questionId } })),
   updateQuestion: (payload: QuestionUpdatePayload) =>
