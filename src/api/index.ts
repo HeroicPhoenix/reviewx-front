@@ -29,6 +29,7 @@ export interface QuestionFilters {
   size?: number
   randomScope?: 'all' | 'done' | 'undone'
   analysisScope?: 'all' | 'analyzed' | 'unanalyzed'
+  orderDirection?: 'asc' | 'desc'
 }
 
 export interface RecordFilters {

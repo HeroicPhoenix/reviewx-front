@@ -5,6 +5,7 @@ import { formatLocalDateTime } from '@/utils/time'
 export type PracticeMode = 'random' | 'order' | 'wrong'
 export type RandomScope = 'all' | 'done' | 'undone'
 export type AnalysisScope = 'all' | 'analyzed' | 'unanalyzed'
+export type OrderDirection = 'asc' | 'desc'
 
 export interface PracticeFilters {
   questionType: string
@@ -31,6 +32,7 @@ interface PracticeState {
   mode: PracticeMode
   randomScope: RandomScope
   analysisScope: AnalysisScope
+  orderDirection: OrderDirection
   filters: PracticeFilters
   questions: Question[]
   currentIndex: number
@@ -48,6 +50,7 @@ export const usePracticeStore = defineStore('practice', {
     mode: 'random',
     randomScope: 'all',
     analysisScope: 'all',
+    orderDirection: 'asc',
     filters: {
       questionType: '',
       questionYear: '',
@@ -125,6 +128,7 @@ export const usePracticeStore = defineStore('practice', {
       this.mode = 'random'
       this.randomScope = 'all'
       this.analysisScope = 'all'
+      this.orderDirection = 'asc'
       this.filters = {
         questionType: '',
         questionYear: '',

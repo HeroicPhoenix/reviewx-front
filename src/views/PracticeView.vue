@@ -14,6 +14,7 @@ const {
   mode,
   randomScope,
   analysisScope,
+  orderDirection,
   filters,
   questions,
   currentIndex,
@@ -52,7 +53,11 @@ async function loadQuestions() {
     }
     if (mode.value === 'wrong') questions.value = await api.wrongList(filters.value)
     if (mode.value === 'order') {
-      const page = await api.orderList(filters.value)
+      const page = await api.orderList({
+        ...filters.value,
+        analysisScope: analysisScope.value,
+        orderDirection: orderDirection.value,
+      })
       questions.value = page.list
     }
     practice.setCurrentQuestion(0, questions.value[0])
@@ -292,8 +297,8 @@ onMounted(async () => {
       <input v-if="mode === 'order'" v-model.number="filters.pageNum" min="1" type="number" placeholder="页码" />
     </div>
 
-    <div v-if="mode === 'random'" class="random-scope-panel glass-card">
-      <div class="segmented random-scope" aria-label="作答范围">
+    <div v-if="mode === 'random' || mode === 'order'" class="random-scope-panel glass-card">
+      <div v-if="mode === 'random'" class="segmented random-scope" aria-label="作答范围">
         <button type="button" :class="{ active: randomScope === 'all' }" @click="randomScope = 'all'">作答全部</button>
         <button type="button" :class="{ active: randomScope === 'done' }" @click="randomScope = 'done'">已做</button>
         <button type="button" :class="{ active: randomScope === 'undone' }" @click="randomScope = 'undone'">未做</button>
@@ -302,6 +307,10 @@ onMounted(async () => {
         <button type="button" :class="{ active: analysisScope === 'all' }" @click="analysisScope = 'all'">解析全部</button>
         <button type="button" :class="{ active: analysisScope === 'analyzed' }" @click="analysisScope = 'analyzed'">已解析</button>
         <button type="button" :class="{ active: analysisScope === 'unanalyzed' }" @click="analysisScope = 'unanalyzed'">未解析</button>
+      </div>
+      <div v-if="mode === 'order'" class="segmented random-scope" aria-label="答题顺序">
+        <button type="button" :class="{ active: orderDirection === 'asc' }" @click="orderDirection = 'asc'">正序</button>
+        <button type="button" :class="{ active: orderDirection === 'desc' }" @click="orderDirection = 'desc'">倒序</button>
       </div>
     </div>
 

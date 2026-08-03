@@ -56,6 +56,7 @@ function selectOption(option: string) {
         <span>{{ questionTypeText(question.questionType) }}</span>
         <span v-if="question.questionYear">{{ question.questionYear }}</span>
         <span v-if="question.questionSource">{{ question.questionSource }}</span>
+        <span v-if="question.questionJoinDate">加入 {{ question.questionJoinDate }}</span>
         <span v-if="formatQuestionCorrectRate(question.correctRate)">正确率 {{ formatQuestionCorrectRate(question.correctRate) }}</span>
       </div>
 
