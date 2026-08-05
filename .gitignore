@@ -20,6 +20,5 @@ pnpm-debug.log*
 *.tsbuildinfo
 
 # Lock files (use package.json engines for version control instead)
-package-lock.json
 pnpm-lock.yaml
 yarn.lock
