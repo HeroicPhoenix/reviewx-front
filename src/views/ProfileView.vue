@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { Copy, KeyRound, Plus, Trash2 } from 'lucide-vue-next'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiKeyCreateResult, ApiKeyItem } from '@/types/api'
 
 const auth = useAuthStore()
+const router = useRouter()
 const form = reactive({ oldPassword: '', newPassword: '' })
 const apiKeyForm = reactive({ apiKeyName: '', expireTime: '' })
 const apiKeys = ref<ApiKeyItem[]>([])
@@ -46,6 +48,7 @@ async function changePassword() {
     await api.changePassword(form.oldPassword, form.newPassword)
     message.value = '密码已修改，请重新登录。'
     auth.clearSession()
+    await router.replace('/login')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '修改失败'
   } finally {

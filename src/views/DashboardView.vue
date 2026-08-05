@@ -15,14 +15,22 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [answerRecordStat, overviewStat] = await Promise.all([
+    const [answerRecordResult, overviewResult] = await Promise.allSettled([
       api.answerRecordStat(),
       api.questionOverviewStat(),
     ])
-    stat.value = answerRecordStat
-    questionStat.value = overviewStat
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '统计加载失败'
+    const errors: string[] = []
+    if (answerRecordResult.status === 'fulfilled') {
+      stat.value = answerRecordResult.value
+    } else {
+      errors.push(answerRecordResult.reason instanceof Error ? answerRecordResult.reason.message : '答题统计加载失败')
+    }
+    if (overviewResult.status === 'fulfilled') {
+      questionStat.value = overviewResult.value
+    } else {
+      errors.push(overviewResult.reason instanceof Error ? overviewResult.reason.message : '题库统计加载失败')
+    }
+    error.value = errors.join('；')
   } finally {
     loading.value = false
   }
@@ -31,6 +39,9 @@ async function load() {
 const chartColors = ['#4F7CFF', '#31C6A0', '#FFB547', '#FF6B8A', '#8B72F6', '#42A5F5', '#F27D42', '#60B66A']
 const pieRadius = 52
 const pieCircumference = 2 * Math.PI * pieRadius
+const maxFilledDaySpan = 3660
+const maxLinePoints = 1000
+const maxInteractivePoints = 160
 
 const pieSegments = computed(() => {
   const items = questionStat.value?.categoryCounts ?? []
@@ -56,6 +67,9 @@ function fillMissingDays(items: QuestionDailyStat[]) {
   const counts = new Map(items.map((item) => [item.date, item.count]))
   const start = new Date(`${items[0].date}T00:00:00Z`)
   const end = new Date(`${items[items.length - 1].date}T00:00:00Z`)
+  const daySpan = Math.floor((end.getTime() - start.getTime()) / 86400000)
+  if (!Number.isFinite(daySpan) || daySpan < 0) return []
+  if (daySpan > maxFilledDaySpan) return items
   const result: QuestionDailyStat[] = []
   for (const cursor = start; cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     const date = cursor.toISOString().slice(0, 10)
@@ -65,6 +79,23 @@ function fillMissingDays(items: QuestionDailyStat[]) {
 }
 
 const dailyCounts = computed(() => fillMissingDays(questionStat.value?.dailyCounts ?? []))
+function downsampleDailyCounts(items: QuestionDailyStat[]) {
+  if (items.length <= maxLinePoints) return items
+  const result: QuestionDailyStat[] = [items[0]]
+  const bucketSize = (items.length - 2) / (maxLinePoints - 2)
+  for (let bucket = 0; bucket < maxLinePoints - 2; bucket++) {
+    const start = 1 + Math.floor(bucket * bucketSize)
+    const end = Math.min(items.length - 1, 1 + Math.floor((bucket + 1) * bucketSize))
+    let peak = items[start]
+    for (let index = start + 1; index < end; index++) {
+      if (items[index].count > peak.count) peak = items[index]
+    }
+    result.push(peak)
+  }
+  result.push(items[items.length - 1])
+  return result
+}
+
 const lineChart = computed(() => {
   const width = 720
   const height = 260
@@ -74,7 +105,7 @@ const lineChart = computed(() => {
   const bottom = 42
   const plotWidth = width - left - right
   const plotHeight = height - top - bottom
-  const items = dailyCounts.value
+  const items = downsampleDailyCounts(dailyCounts.value)
   const max = Math.max(1, ...items.map((item) => item.count))
   const scaleMax = max <= 4 ? 4 : Math.ceil(max / 4) * 4
   const coordinates = items.map((item, index) => ({
@@ -88,11 +119,13 @@ const lineChart = computed(() => {
     : ''
   const labelStep = Math.max(1, Math.ceil((items.length - 1) / 5))
   const labels = coordinates.filter((_, index) => index % labelStep === 0 || index === coordinates.length - 1)
+  const pointStep = Math.max(1, Math.ceil(coordinates.length / maxInteractivePoints))
+  const pointCoordinates = coordinates.filter((_, index) => index % pointStep === 0 || index === coordinates.length - 1)
   const yTicks = Array.from({ length: 5 }, (_, index) => {
     const ratio = index / 4
     return { y: top + ratio * plotHeight, value: scaleMax * (1 - ratio) }
   })
-  return { width, height, left, right, top, bottom, plotHeight, linePath, areaPath, coordinates, labels, yTicks }
+  return { width, height, left, right, top, bottom, plotHeight, linePath, areaPath, coordinates, pointCoordinates, labels, yTicks }
 })
 
 onMounted(load)
@@ -221,7 +254,7 @@ onMounted(load)
             </g>
             <path class="line-area" :d="lineChart.areaPath" />
             <path class="line-path" :d="lineChart.linePath" />
-            <g v-for="point in lineChart.coordinates" :key="point.date" class="line-point">
+            <g v-for="point in lineChart.pointCoordinates" :key="point.date" class="line-point">
               <circle :cx="point.x" :cy="point.y" r="4.5" />
               <title>{{ point.date }}：新增 {{ point.count }} 道</title>
             </g>

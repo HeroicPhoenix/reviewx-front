@@ -96,6 +96,7 @@ const optionFields = [
 
 type OptionKey = (typeof optionFields)[number]['key']
 type EditImageTarget = 'question' | 'analysis'
+const maxImageFileSize = 8 * 1024 * 1024
 
 const visibleOptionFields = computed(() => optionFields.slice(0, editOptionCount.value))
 
@@ -151,6 +152,8 @@ async function jumpToPage() {
 
 async function openDetail(questionId: string) {
   detailLoading.value = true
+  detail.value = null
+  error.value = ''
   try {
     detail.value = await api.questionDetail(questionId)
   } catch (e) {
@@ -288,6 +291,10 @@ async function setEditImageFromFile(target: EditImageTarget, file?: File) {
   if (!file) return
   if (!file.type.startsWith('image/')) {
     editError.value = '请选择图片文件'
+    return
+  }
+  if (file.size > maxImageFileSize) {
+    editError.value = '图片不能超过 8MB'
     return
   }
 
@@ -602,12 +609,15 @@ async function importJson() {
 
 async function waitForTransferTask(taskId: string, progressStart: number, progressEnd: number) {
   const deadline = Date.now() + 30 * 60 * 1000
+  let pollCount = 0
   while (Date.now() < deadline) {
     const task = await api.questionTransferTask(taskId)
     updateTransferProgress(task, progressStart, progressEnd)
     if (task.status === 'completed') return task
     if (task.status === 'failed') throw new Error(task.message || '任务处理失败')
-    await new Promise((resolve) => window.setTimeout(resolve, 400))
+    const delay = Math.min(5000, 1000 + Math.floor(pollCount / 4) * 500)
+    await new Promise((resolve) => window.setTimeout(resolve, delay))
+    pollCount++
   }
   throw new Error('任务处理超时，请稍后重试')
 }

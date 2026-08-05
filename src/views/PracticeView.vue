@@ -36,6 +36,7 @@ const questionJoinDates = ref<string[]>([])
 const error = ref('')
 const orderPage = ref<PageResult<Question> | null>(null)
 const jumpPage = ref(1)
+const maxImageFileSize = 8 * 1024 * 1024
 
 const current = computed(() => questions.value[currentIndex.value])
 const progress = computed(() => questions.value.length ? `${currentIndex.value + 1} / ${questions.value.length}` : '0 / 0')
@@ -187,6 +188,10 @@ async function setAnalysisImageFromFile(file?: File) {
   if (!file) return
   if (!file.type.startsWith('image/')) {
     error.value = '请选择图片文件'
+    return
+  }
+  if (file.size > maxImageFileSize) {
+    error.value = '图片不能超过 8MB'
     return
   }
   try {

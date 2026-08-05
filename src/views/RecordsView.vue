@@ -29,27 +29,35 @@ const totalPages = computed(() => {
   return Math.max(1, Math.ceil(page.value.total / page.value.pageSize))
 })
 
-function dateParam(value: string) {
-  return value ? `${value}:00`.replace('T', ' ') : undefined
+function dateParam(value: string, endOfMinute = false) {
+  return value ? `${value}:${endOfMinute ? '59' : '00'}`.replace('T', ' ') : undefined
 }
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [records, statResult] = await Promise.all([
+    const [recordsResult, statResult] = await Promise.allSettled([
       api.answerRecords({
         ...filters,
         startTime: dateParam(filters.startTime),
-        endTime: dateParam(filters.endTime),
+        endTime: dateParam(filters.endTime, true),
       }),
       api.answerRecordStat(),
     ])
-    page.value = records
-    stat.value = statResult
-    jumpPage.value = records.pageNum
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '记录加载失败'
+    const errors: string[] = []
+    if (recordsResult.status === 'fulfilled') {
+      page.value = recordsResult.value
+      jumpPage.value = recordsResult.value.pageNum
+    } else {
+      errors.push(recordsResult.reason instanceof Error ? recordsResult.reason.message : '记录加载失败')
+    }
+    if (statResult.status === 'fulfilled') {
+      stat.value = statResult.value
+    } else {
+      errors.push(statResult.reason instanceof Error ? statResult.reason.message : '统计加载失败')
+    }
+    error.value = errors.join('；')
   } finally {
     loading.value = false
   }

@@ -100,7 +100,7 @@ onMounted(load)
                 <td>{{ user.userId }}</td>
                 <td>{{ user.username }}</td>
                 <td>{{ user.nickName || '-' }}</td>
-                <td><span class="status-pill ok">{{ statusText(user.userStatus) }}</span></td>
+                <td><span class="status-pill" :class="{ ok: user.userStatus === 1 }">{{ statusText(user.userStatus) }}</span></td>
                 <td>{{ user.createTime || '-' }}</td>
               </tr>
             </tbody>
