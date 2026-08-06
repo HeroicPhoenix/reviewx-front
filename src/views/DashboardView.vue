@@ -9,7 +9,10 @@ import { formatMs, formatRate } from '@/utils/time'
 const stat = ref<AnswerRecordStat | null>(null)
 const questionStat = ref<QuestionOverviewStat | null>(null)
 const loading = ref(true)
+const pieLoading = ref(false)
 const error = ref('')
+type AnalysisScope = 'all' | 'analyzed' | 'unanalyzed'
+const analysisScope = ref<AnalysisScope>('all')
 
 async function load() {
   loading.value = true
@@ -33,6 +36,22 @@ async function load() {
     error.value = errors.join('；')
   } finally {
     loading.value = false
+  }
+}
+
+async function changeAnalysisScope(scope: AnalysisScope) {
+  if (scope === analysisScope.value || pieLoading.value) return
+  const previousScope = analysisScope.value
+  analysisScope.value = scope
+  pieLoading.value = true
+  error.value = ''
+  try {
+    questionStat.value = await api.questionOverviewStat(scope)
+  } catch (e) {
+    analysisScope.value = previousScope
+    error.value = e instanceof Error ? e.message : '分类统计加载失败'
+  } finally {
+    pieLoading.value = false
   }
 }
 
@@ -176,10 +195,17 @@ onMounted(load)
             <span class="chart-eyebrow">题库构成</span>
             <h2>分类分布</h2>
           </div>
-          <span class="chart-badge">{{ questionStat?.totalCount ?? 0 }} 道题</span>
+          <div class="chart-header-actions">
+            <div class="chart-filter" aria-label="按解析状态筛选分类统计">
+              <button type="button" :disabled="pieLoading" :class="{ active: analysisScope === 'all' }" :aria-pressed="analysisScope === 'all'" @click="changeAnalysisScope('all')">全部</button>
+              <button type="button" :disabled="pieLoading" :class="{ active: analysisScope === 'analyzed' }" :aria-pressed="analysisScope === 'analyzed'" @click="changeAnalysisScope('analyzed')">已解析</button>
+              <button type="button" :disabled="pieLoading" :class="{ active: analysisScope === 'unanalyzed' }" :aria-pressed="analysisScope === 'unanalyzed'" @click="changeAnalysisScope('unanalyzed')">未解析</button>
+            </div>
+            <span class="chart-badge">{{ questionStat?.totalCount ?? 0 }} 道题</span>
+          </div>
         </header>
 
-        <div v-if="loading" class="chart-loading">正在整理分类数据…</div>
+        <div v-if="loading || pieLoading" class="chart-loading">正在整理分类数据…</div>
         <div v-else-if="pieSegments.length" class="pie-layout">
           <div class="pie-wrap">
             <svg class="pie-chart" viewBox="0 0 140 140" role="img" aria-label="题目分类数量饼图">
@@ -200,7 +226,7 @@ onMounted(load)
             </svg>
             <div class="pie-center">
               <strong>{{ questionStat?.totalCount ?? 0 }}</strong>
-              <span>题目总数</span>
+              <span>{{ analysisScope === 'all' ? '题目总数' : analysisScope === 'analyzed' ? '已解析' : '未解析' }}</span>
             </div>
           </div>
           <ul class="chart-legend">

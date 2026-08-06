@@ -64,8 +64,8 @@ export const api = {
   questionYears: () => request<string[]>(http.get('/question/yearList')),
   questionSources: () => request<string[]>(http.get('/question/sourceList')),
   questionJoinDates: () => request<string[]>(http.get('/question/joinDateList')),
-  questionOverviewStat: () =>
-    request<QuestionOverviewStat>(http.get('/question/overviewStat')),
+  questionOverviewStat: (analysisScope: 'all' | 'analyzed' | 'unanalyzed' = 'all') =>
+    request<QuestionOverviewStat>(http.get('/question/overviewStat', { params: { analysisScope } })),
   questionDetail: (questionId: string) =>
     request<Question>(http.get('/question/detail', { params: { questionId } })),
   updateQuestion: (payload: QuestionUpdatePayload) =>
