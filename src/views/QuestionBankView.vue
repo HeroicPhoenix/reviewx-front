@@ -67,7 +67,7 @@ const transferScopeOptions: Array<{
   description: string
 }> = [
   { value: 'question', label: '仅题目', description: '包含题目 ID、题干、选项、答案和题目属性' },
-  { value: 'analysis', label: '仅解析', description: '包含题目 ID、解析文本和解析图片' },
+  { value: 'analysis', label: '仅解析', description: '包含全部保留解析，即使对应题目当前尚未导入' },
   { value: 'question_analysis', label: '题目和解析', description: '包含题目 ID 及题目、解析的全部内容' },
 ]
 
@@ -582,7 +582,7 @@ async function selectJsonFile(file: File) {
     const hasField = (item: Record<string, unknown>, field: string) =>
       Object.prototype.hasOwnProperty.call(item, field)
     const hasQuestion = items.every((item) => isObject(item)
-      && (hasField(item, 'questionContent') || hasField(item, 'answerContent')))
+      && hasField(item, 'questionContent') && hasField(item, 'answerContent'))
     const hasAnalysis = items.every((item) => isObject(item)
       && (hasField(item, 'analysisContent') || hasField(item, 'analysisImageBase64')))
     if (!hasQuestion && !hasAnalysis) {
@@ -637,7 +637,7 @@ async function exportJson() {
     URL.revokeObjectURL(url)
     transferProgress.value = 100
     transferDialog.value = null
-    importMessage.value = `已导出 ${task.totalCount} 道题的${transferScopeOptions.find((item) => item.value === transferScope.value)?.label ?? '题库数据'}`
+    importMessage.value = `已导出 ${task.totalCount} 项${transferScopeOptions.find((item) => item.value === transferScope.value)?.label ?? '题库数据'}`
   } catch (e) {
     error.value = e instanceof Error ? e.message : '导出失败'
   } finally {

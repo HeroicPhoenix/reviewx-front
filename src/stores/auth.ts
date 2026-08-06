@@ -24,7 +24,13 @@ export const useAuthStore = defineStore('auth', {
       const result = await api.login(username, password)
       this.token = result.accessToken
       localStorage.setItem('reviewx_token', result.accessToken)
-      await this.fetchMe()
+      try {
+        await this.fetchMe()
+      } catch (error) {
+        // 登录后的用户信息校验失败时不能留下半登录状态或无效 Token。
+        this.clearSession()
+        throw error
+      }
     },
     async fetchMe() {
       if (!this.token) return
