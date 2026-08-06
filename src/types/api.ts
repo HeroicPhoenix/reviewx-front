@@ -159,6 +159,7 @@ export interface QuestionJsonImportResult {
   totalCount: number
   successCount: number
   failureCount: number
+  emptyAnalysisSkippedCount: number
   failures: string[]
 }
 

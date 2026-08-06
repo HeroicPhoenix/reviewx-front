@@ -45,11 +45,21 @@ const transferScope = ref<QuestionTransferScope>('question_analysis')
 const transferBusy = ref(false)
 const jsonInput = ref<HTMLInputElement | null>(null)
 const jsonFile = ref<File | null>(null)
+const jsonInspecting = ref(false)
 const jsonDragActive = ref(false)
 const transferProgress = ref(0)
 const transferStage = ref('')
 const transferProcessed = ref(0)
 const transferTotal = ref(0)
+const maxJsonFileSize = 50 * 1024 * 1024
+
+interface JsonFileCapabilities {
+  question: boolean
+  analysis: boolean
+  detectedScope: QuestionTransferScope
+}
+
+const jsonFileCapabilities = ref<JsonFileCapabilities | null>(null)
 
 const transferScopeOptions: Array<{
   value: QuestionTransferScope
@@ -60,6 +70,18 @@ const transferScopeOptions: Array<{
   { value: 'analysis', label: '仅解析', description: '包含题目 ID、解析文本和解析图片' },
   { value: 'question_analysis', label: '题目和解析', description: '包含题目 ID 及题目、解析的全部内容' },
 ]
+
+const detectedJsonScopeLabel = computed(() => {
+  const scope = jsonFileCapabilities.value?.detectedScope
+  return transferScopeOptions.find((option) => option.value === scope)?.label ?? ''
+})
+
+function isTransferScopeAvailable(scope: QuestionTransferScope) {
+  if (transferDialog.value !== 'import' || !jsonFileCapabilities.value) return true
+  if (scope === 'question') return jsonFileCapabilities.value.question
+  if (scope === 'analysis') return jsonFileCapabilities.value.analysis
+  return jsonFileCapabilities.value.question && jsonFileCapabilities.value.analysis
+}
 
 const editForm = reactive({
   questionId: '',
@@ -499,6 +521,8 @@ function openTransferDialog(mode: 'export' | 'import') {
   transferDialog.value = mode
   transferScope.value = 'question_analysis'
   jsonFile.value = null
+  jsonFileCapabilities.value = null
+  jsonInspecting.value = false
   jsonDragActive.value = false
   transferProgress.value = 0
   transferStage.value = ''
@@ -509,37 +533,83 @@ function openTransferDialog(mode: 'export' | 'import') {
 }
 
 function closeTransferDialog() {
-  if (transferBusy.value) return
+  if (transferBusy.value || jsonInspecting.value) return
   transferDialog.value = null
   jsonDragActive.value = false
 }
 
 function openJsonPicker() {
-  if (!transferBusy.value) jsonInput.value?.click()
+  if (!transferBusy.value && !jsonInspecting.value) jsonInput.value?.click()
 }
 
 function handleJsonSelected(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file) selectJsonFile(file)
+  if (file) void selectJsonFile(file)
 }
 
-function selectJsonFile(file: File) {
+function clearJsonSelection() {
+  jsonFile.value = null
+  jsonFileCapabilities.value = null
+}
+
+async function selectJsonFile(file: File) {
   if (!file.name.toLowerCase().endsWith('.json')) {
-    jsonFile.value = null
+    clearJsonSelection()
     error.value = '请选择 JSON 文件'
     return
   }
+  if (file.size > maxJsonFileSize) {
+    clearJsonSelection()
+    error.value = 'JSON 文件不能超过 50MB'
+    return
+  }
+
+  jsonInspecting.value = true
   error.value = ''
-  jsonFile.value = file
+  try {
+    const root = JSON.parse(await file.text()) as unknown
+    if (!root || typeof root !== 'object' || Array.isArray(root)) {
+      throw new Error('JSON 根节点必须是对象')
+    }
+    const items = (root as Record<string, unknown>).items
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('JSON 根节点必须包含非空 items 数组')
+    }
+    const isObject = (item: unknown): item is Record<string, unknown> =>
+      Boolean(item) && typeof item === 'object' && !Array.isArray(item)
+    const hasField = (item: Record<string, unknown>, field: string) =>
+      Object.prototype.hasOwnProperty.call(item, field)
+    const hasQuestion = items.every((item) => isObject(item)
+      && (hasField(item, 'questionContent') || hasField(item, 'answerContent')))
+    const hasAnalysis = items.every((item) => isObject(item)
+      && (hasField(item, 'analysisContent') || hasField(item, 'analysisImageBase64')))
+    if (!hasQuestion && !hasAnalysis) {
+      throw new Error('无法识别 JSON 中的题目或解析数据')
+    }
+
+    const detectedScope: QuestionTransferScope = hasQuestion && hasAnalysis
+      ? 'question_analysis'
+      : hasQuestion ? 'question' : 'analysis'
+    jsonFileCapabilities.value = { question: hasQuestion, analysis: hasAnalysis, detectedScope }
+    jsonFile.value = file
+    transferScope.value = detectedScope
+  } catch (e) {
+    clearJsonSelection()
+    error.value = e instanceof SyntaxError
+      ? 'JSON 文件格式错误，无法解析'
+      : e instanceof Error ? e.message : 'JSON 文件检查失败'
+  } finally {
+    jsonInspecting.value = false
+  }
 }
 
 function handleJsonDrop(event: DragEvent) {
   jsonDragActive.value = false
-  if (transferBusy.value) return
+  if (transferBusy.value || jsonInspecting.value) return
   const file = event.dataTransfer?.files?.[0]
-  if (file) selectJsonFile(file)
+  if (file) void selectJsonFile(file)
 }
 
 async function exportJson() {
@@ -580,6 +650,10 @@ async function importJson() {
     if (!jsonFile.value) error.value = '请先选择 JSON 文件'
     return
   }
+  if (!isTransferScopeAvailable(transferScope.value)) {
+    error.value = '当前 JSON 不支持所选导入内容'
+    return
+  }
   transferBusy.value = true
   error.value = ''
   transferProgress.value = 0
@@ -594,7 +668,10 @@ async function importJson() {
     if (!result) throw new Error('导入任务未返回处理结果')
     transferDialog.value = null
     jsonFile.value = null
-    importMessage.value = `JSON 导入完成：成功 ${result.successCount}/${result.totalCount} 项，失败 ${result.failureCount} 项`
+    const skippedMessage = result.emptyAnalysisSkippedCount
+      ? `，跳过空解析 ${result.emptyAnalysisSkippedCount} 项`
+      : ''
+    importMessage.value = `JSON 导入完成：成功 ${result.successCount}/${result.totalCount} 项${skippedMessage}，失败 ${result.failureCount} 项`
     if (result.failures.length) {
       error.value = result.failures.slice(0, 3).join('；')
     }
@@ -748,7 +825,7 @@ onMounted(async () => {
             <p>{{ transferDialog === 'export' ? '导出题库' : '导入题库' }}</p>
             <h2>{{ transferDialog === 'export' ? '选择导出内容' : '选择导入内容' }}</h2>
           </div>
-          <button class="icon-button" type="button" :disabled="transferBusy" @click="closeTransferDialog">×</button>
+          <button class="icon-button" type="button" :disabled="transferBusy || jsonInspecting" @click="closeTransferDialog">×</button>
         </div>
 
         <div class="transfer-scope-grid">
@@ -756,9 +833,14 @@ onMounted(async () => {
             v-for="option in transferScopeOptions"
             :key="option.value"
             class="transfer-scope-option"
-            :class="{ active: transferScope === option.value }"
+            :class="{ active: transferScope === option.value, disabled: !isTransferScopeAvailable(option.value) }"
           >
-            <input v-model="transferScope" type="radio" :value="option.value" :disabled="transferBusy" />
+            <input
+              v-model="transferScope"
+              type="radio"
+              :value="option.value"
+              :disabled="transferBusy || jsonInspecting || !isTransferScopeAvailable(option.value)"
+            />
             <span>
               <strong>{{ option.label }}</strong>
               <small>{{ option.description }}</small>
@@ -771,7 +853,7 @@ onMounted(async () => {
             class="zip-drop-zone json-drop-zone"
             :class="{ active: jsonDragActive }"
             type="button"
-            :disabled="transferBusy"
+            :disabled="transferBusy || jsonInspecting"
             @click="openJsonPicker"
             @dragover.prevent="jsonDragActive = true"
             @dragenter.prevent="jsonDragActive = true"
@@ -779,8 +861,9 @@ onMounted(async () => {
             @drop.prevent="handleJsonDrop"
           >
             <Upload :size="30" />
-            <strong>{{ jsonFile?.name || '点击选择 JSON 文件，或拖拽到这里' }}</strong>
-            <span>{{ jsonFile ? `${(jsonFile.size / 1024).toFixed(1)} KB` : '仅支持 .json 文件' }}</span>
+            <strong>{{ jsonInspecting ? '正在检查 JSON 内容…' : jsonFile?.name || '点击选择 JSON 文件，或拖拽到这里' }}</strong>
+            <span v-if="jsonFile">{{ (jsonFile.size / 1024 / 1024).toFixed(2) }} MB · 已识别为“{{ detectedJsonScopeLabel }}”</span>
+            <span v-else>仅支持不超过 50MB 的 .json 文件</span>
           </button>
           <input ref="jsonInput" class="file-input" type="file" accept=".json,application/json" @change="handleJsonSelected" />
         </template>
@@ -803,15 +886,19 @@ onMounted(async () => {
           <small v-if="transferTotal">已处理 {{ transferProcessed }} / {{ transferTotal }} 道题</small>
         </div>
 
-        <p class="transfer-hint">所有模式都会携带题目 ID；导入时将按题目 ID 匹配当前用户的题库。</p>
+        <p class="transfer-hint">
+          {{ transferDialog === 'import' && jsonFile
+            ? `已根据文件内容限制可选范围；空解析不会覆盖数据库中已有解析。`
+            : '所有模式都会携带题目 ID；导入时将按题目 ID 匹配当前用户的数据。' }}
+        </p>
         <p v-if="error" class="notice error">{{ error }}</p>
 
         <div class="modal-actions">
-          <button class="ghost-button" type="button" :disabled="transferBusy" @click="closeTransferDialog">取消</button>
+          <button class="ghost-button" type="button" :disabled="transferBusy || jsonInspecting" @click="closeTransferDialog">取消</button>
           <button
             class="primary-button"
             type="button"
-            :disabled="transferBusy || (transferDialog === 'import' && !jsonFile)"
+            :disabled="transferBusy || jsonInspecting || (transferDialog === 'import' && !jsonFile)"
             @click="transferDialog === 'export' ? exportJson() : importJson()"
           >
             {{ transferBusy ? '处理中...' : transferDialog === 'export' ? '导出 JSON' : '导入 JSON' }}

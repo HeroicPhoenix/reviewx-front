@@ -30,7 +30,9 @@ http.interceptors.response.use(
   },
   (error: AxiosError<ApiResponse<unknown>>) => {
     const status = error.response?.status
-    const message = error.response?.data?.message || error.message || '网络异常'
+    const message = status === 413
+      ? '上传文件超过服务器限制，请选择不超过 50MB 的文件'
+      : error.response?.data?.message || error.message || '网络异常'
     if (status === 401 || error.response?.data?.code === 401) handleUnauthorized()
     return Promise.reject(new Error(message))
   },

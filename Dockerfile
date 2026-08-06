@@ -24,6 +24,7 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # 示例：-e GATEWAY_UPSTREAM=http://reviewx-server:58080
 ENV API_BASE_URL=/api
 ENV GATEWAY_UPSTREAM=http://host.docker.internal:58080
+ENV CLIENT_MAX_BODY_SIZE=55m
 ENV ICP_FOOTER_VISIBLE=true
 ENV ICP_TEXT=
 ENV ICP_URL=https://beian.miit.gov.cn/
@@ -39,6 +40,7 @@ RUN printf '%s\n' \
 'server {' \
 '    listen 80;' \
 '    server_name _;' \
+'    client_max_body_size ${CLIENT_MAX_BODY_SIZE};' \
 '' \
 '    root /usr/share/nginx/html;' \
 '    index index.html;' \

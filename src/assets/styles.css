@@ -834,6 +834,17 @@ textarea:focus {
   box-shadow: 0 10px 24px rgba(55, 120, 255, 0.1);
 }
 
+.transfer-scope-option.disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.transfer-scope-option.disabled:hover {
+  transform: none;
+  border-color: rgba(92, 116, 143, 0.14);
+  background: rgba(255, 255, 255, 0.54);
+}
+
 .transfer-scope-option input {
   display: block;
   width: 20px;
