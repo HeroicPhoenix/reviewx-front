@@ -37,6 +37,9 @@ const error = ref('')
 const orderPage = ref<PageResult<Question> | null>(null)
 const jumpPage = ref(1)
 const maxImageFileSize = 8 * 1024 * 1024
+const loadedImageQuestionIds = new Set<string>()
+const pendingImageRequestKeys = new Set<string>()
+let imageLoadGeneration = 0
 
 const current = computed(() => questions.value[currentIndex.value])
 const progress = computed(() => questions.value.length ? `${currentIndex.value + 1} / ${questions.value.length}` : '0 / 0')
@@ -45,6 +48,38 @@ const totalOrderPages = computed(() => {
   if (!orderPage.value) return 1
   return Math.max(1, Math.ceil(orderPage.value.total / orderPage.value.pageSize))
 })
+
+async function loadQuestionImages(question?: Question) {
+  const questionId = question?.questionId
+  const generation = imageLoadGeneration
+  const requestKey = `${generation}:${questionId}`
+  if (!questionId || loadedImageQuestionIds.has(questionId) || pendingImageRequestKeys.has(requestKey)) return
+  pendingImageRequestKeys.add(requestKey)
+  try {
+    const images = await api.practiceQuestionImages(questionId)
+    if (generation !== imageLoadGeneration) return
+    const targetIndex = questions.value.findIndex((item) => item.questionId === questionId)
+    if (targetIndex >= 0) {
+      questions.value[targetIndex] = {
+        ...questions.value[targetIndex],
+        questionImageBase64: images.questionImageBase64,
+        analysisImageBase64: images.analysisImageBase64,
+      }
+    }
+    loadedImageQuestionIds.add(questionId)
+  } catch (e) {
+    if (generation === imageLoadGeneration) {
+      error.value = e instanceof Error ? e.message : '题目图片加载失败'
+    }
+  } finally {
+    pendingImageRequestKeys.delete(requestKey)
+  }
+}
+
+function resetImageLoading() {
+  imageLoadGeneration++
+  loadedImageQuestionIds.clear()
+}
 
 async function fetchOrderPage(pageNum: number) {
   const page = await api.orderList({
@@ -63,6 +98,7 @@ async function loadQuestions() {
   loading.value = true
   error.value = ''
   practice.resetPracticeRun()
+  resetImageLoading()
   try {
     if (mode.value === 'random') {
       questions.value = await api.randomList({
@@ -78,6 +114,7 @@ async function loadQuestions() {
       orderPage.value = null
     }
     practice.setCurrentQuestion(0, questions.value[0])
+    void loadQuestionImages(questions.value[0])
   } catch (e) {
     error.value = e instanceof Error ? e.message : '取题失败'
   } finally {
@@ -91,9 +128,11 @@ async function goOrderPage(pageNum: number) {
   loading.value = true
   error.value = ''
   practice.resetPracticeRun()
+  resetImageLoading()
   try {
     await fetchOrderPage(next)
     practice.setCurrentQuestion(0, questions.value[0])
+    void loadQuestionImages(questions.value[0])
   } catch (e) {
     error.value = e instanceof Error ? e.message : '取题失败'
   } finally {
@@ -132,9 +171,7 @@ async function submit(editAnalysis = false) {
       endTime,
     })
     practice.saveAnswerState(current.value)
-    if (editAnalysis) {
-      openAnalysisEditor()
-    }
+    if (editAnalysis) await openAnalysisEditor()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '提交失败'
   } finally {
@@ -155,6 +192,7 @@ function nextQuestion(step: number) {
     practice.clearAnswerState(current.value)
   }
   practice.setCurrentQuestion(next, questions.value[next])
+  void loadQuestionImages(questions.value[next])
 }
 
 function imageSrc(base64?: string) {
@@ -167,7 +205,8 @@ function fillAnalysisForm(question?: Question) {
   practice.fillAnalysisForm(question)
 }
 
-function openAnalysisEditor() {
+async function openAnalysisEditor() {
+  await loadQuestionImages(current.value)
   fillAnalysisForm(current.value)
   analysisOpen.value = true
 }
@@ -253,6 +292,7 @@ async function saveAnalysis() {
       analysisContent: saved.analysisContent,
       analysisImageBase64: saved.analysisImageBase64,
     }
+    loadedImageQuestionIds.add(saved.questionId)
     fillAnalysisForm(questions.value[currentIndex.value])
     analysisMessage.value = '解析已保存'
   } catch (e) {

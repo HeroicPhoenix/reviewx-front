@@ -129,6 +129,8 @@ export const api = {
     request<PageResult<Question>>(http.get('/practice/orderList', { params })),
   wrongList: (params: QuestionFilters) =>
     request<Question[]>(http.get('/practice/wrongList', { params })),
+  practiceQuestionImages: (questionId: string) =>
+    request<Question>(http.get('/practice/images', { params: { questionId } })),
   submitAnswer: (payload: {
     questionId: string
     selectedAnswer: string[]
