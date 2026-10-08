@@ -1,5 +1,6 @@
 import { http, request } from './http'
 import type {
+  QuestionFilterOptions,
   AnswerRecord,
   AnswerRecordStat,
   ApiKeyCreateResult,
@@ -123,6 +124,8 @@ export const api = {
     })
     return response.data
   },
+  practiceFilterOptions: (params: QuestionFilters) =>
+    request<QuestionFilterOptions>(http.get('/practice/filterOptions', { params })),
   randomList: (params: QuestionFilters) =>
     request<Question[]>(http.get('/practice/randomList', { params })),
   orderList: (params: QuestionFilters) =>

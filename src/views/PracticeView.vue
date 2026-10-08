@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Check, ImagePlus, Pencil, RotateCcw, Send, Trash2 } from 'lucide-vue-next'
 import { api } from '@/api'
+import { usePracticeFilterOptions } from '@/composables/usePracticeFilterOptions'
 import EmptyState from '@/components/EmptyState.vue'
 import QuestionCard from '@/components/QuestionCard.vue'
 import { usePracticeStore } from '@/stores/practice'
@@ -29,10 +30,6 @@ const loading = ref(false)
 const submitting = ref(false)
 const analysisSaving = ref(false)
 const analysisImageInput = ref<HTMLInputElement | null>(null)
-const questionTypes = ref<string[]>([])
-const questionYears = ref<string[]>([])
-const questionSources = ref<string[]>([])
-const questionJoinDates = ref<string[]>([])
 const error = ref('')
 const orderPage = ref<PageResult<Question> | null>(null)
 const jumpPage = ref(1)
@@ -95,6 +92,7 @@ async function fetchOrderPage(pageNum: number) {
 }
 
 async function loadQuestions() {
+  if (filtersLoading.value || filtersError.value || loading.value) return
   loading.value = true
   error.value = ''
   practice.resetPracticeRun()
@@ -123,7 +121,7 @@ async function loadQuestions() {
 }
 
 async function goOrderPage(pageNum: number) {
-  if (!orderPage.value) return
+  if (!orderPage.value || filtersLoading.value || filtersError.value || loading.value) return
   const next = Math.min(totalOrderPages.value, Math.max(1, pageNum))
   loading.value = true
   error.value = ''
@@ -295,6 +293,7 @@ async function saveAnalysis() {
     loadedImageQuestionIds.add(saved.questionId)
     fillAnalysisForm(questions.value[currentIndex.value])
     analysisMessage.value = '解析已保存'
+    void refreshFilterOptions()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '解析保存失败'
   } finally {
@@ -302,40 +301,16 @@ async function saveAnalysis() {
   }
 }
 
-async function loadQuestionTypes() {
-  try {
-    questionTypes.value = await api.questionTypes()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '题型加载失败'
-  }
-}
-
-async function loadQuestionYears() {
-  try {
-    questionYears.value = await api.questionYears()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '年份加载失败'
-  }
-}
-
-async function loadQuestionSources() {
-  try {
-    questionSources.value = await api.questionSources()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '来源加载失败'
-  }
-}
-
-async function loadQuestionJoinDates() {
-  try {
-    questionJoinDates.value = await api.questionJoinDates()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加入日期加载失败'
-  }
-}
-
-onMounted(async () => {
-  await Promise.all([loadQuestionTypes(), loadQuestionYears(), loadQuestionSources(), loadQuestionJoinDates()])
+const {
+  options: filterOptions,
+  loading: filtersLoading,
+  error: filtersError,
+  refresh: refreshFilterOptions,
+} = usePracticeFilterOptions(filters, mode, analysisScope, api.practiceFilterOptions, async () => {
+  const [questionTypes, questionYears, questionSources, questionJoinDates] = await Promise.all([
+    api.questionTypes(), api.questionYears(), api.questionSources(), api.questionJoinDates(),
+  ])
+  return { questionTypes, questionYears, questionSources, questionJoinDates }
 })
 </script>
 
@@ -346,7 +321,7 @@ onMounted(async () => {
         <p>刷题</p>
         <h1>随机、顺序或错题训练</h1>
       </div>
-      <button class="primary-button" type="button" @click="loadQuestions()">
+      <button class="primary-button" type="button" :disabled="loading || filtersLoading || Boolean(filtersError)" @click="loadQuestions()">
         <RotateCcw :size="17" />
         {{ loading ? '加载中...' : '取题' }}
       </button>
@@ -358,21 +333,21 @@ onMounted(async () => {
         <button type="button" :class="{ active: mode === 'order' }" @click="mode = 'order'">顺序</button>
         <button type="button" :class="{ active: mode === 'wrong' }" @click="mode = 'wrong'">错题</button>
       </div>
-      <select v-model="filters.questionType" aria-label="科目分类">
+      <select v-model="filters.questionType" :disabled="filtersLoading || Boolean(filtersError)" aria-label="科目分类">
         <option value="">全部分类</option>
-        <option v-for="type in questionTypes" :key="type" :value="type">{{ type }}</option>
+        <option v-for="type in filterOptions.questionTypes" :key="type" :value="type">{{ type }}</option>
       </select>
-      <select v-model="filters.questionYear" aria-label="年份">
+      <select v-model="filters.questionYear" :disabled="filtersLoading || Boolean(filtersError)" aria-label="年份">
         <option value="">全部年份</option>
-        <option v-for="year in questionYears" :key="year" :value="year">{{ year }}</option>
+        <option v-for="year in filterOptions.questionYears" :key="year" :value="year">{{ year }}</option>
       </select>
-      <select v-model="filters.questionSource" aria-label="来源">
+      <select v-model="filters.questionSource" :disabled="filtersLoading || Boolean(filtersError)" aria-label="来源">
         <option value="">全部来源</option>
-        <option v-for="source in questionSources" :key="source" :value="source">{{ source }}</option>
+        <option v-for="source in filterOptions.questionSources" :key="source" :value="source">{{ source }}</option>
       </select>
-      <select v-model="filters.questionJoinDate" aria-label="题目加入日期">
+      <select v-model="filters.questionJoinDate" :disabled="filtersLoading || Boolean(filtersError)" aria-label="题目加入日期">
         <option value="">全部加入日期</option>
-        <option v-for="joinDate in questionJoinDates" :key="joinDate" :value="joinDate">{{ joinDate }}</option>
+        <option v-for="joinDate in filterOptions.questionJoinDates" :key="joinDate" :value="joinDate">{{ joinDate }}</option>
       </select>
       <input v-if="mode !== 'order'" v-model.number="filters.size" min="1" max="50" type="number" placeholder="数量" />
       <input v-if="mode === 'order'" v-model.number="filters.pageSize" min="1" max="100" type="number" placeholder="数量" />
@@ -395,6 +370,11 @@ onMounted(async () => {
       </div>
     </div>
 
+    <div v-if="filtersLoading" role="status" class="notice">正在更新筛选选项…</div>
+    <div v-if="filtersError" role="alert" class="notice error">
+      {{ filtersError }}
+      <button type="button" class="ghost-button" @click="refreshFilterOptions">重试</button>
+    </div>
     <div v-if="error" class="notice error">{{ error }}</div>
 
     <div class="practice-layout">

@@ -176,3 +176,10 @@ export interface QuestionTransferTask {
   fileName?: string
   importResult?: QuestionJsonImportResult
 }
+
+export interface QuestionFilterOptions {
+  questionTypes: string[]
+  questionYears: string[]
+  questionSources: string[]
+  questionJoinDates: string[]
+}
