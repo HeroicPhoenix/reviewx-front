@@ -1,0 +1,18 @@
+# 将 environment 中的备案项合并到现有前端服务即可，保留你原有的镜像、端口和后端地址。
+# 以下为连接宿主机后端（58080）的独立前端示例；image 请替换为实际发布的前端镜像。
+services:
+  reviewx-front:
+    image: reviewx-front:latest
+    ports:
+      - "8080:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      API_BASE_URL: "/api"
+      GATEWAY_UPSTREAM: "http://host.docker.internal:58080"
+      ICP_FOOTER_VISIBLE: "true"
+      ICP_TEXT: "" # 保留或填写该网站的工信部备案号
+      ICP_URL: "https://beian.miit.gov.cn/"
+      PSB_FOOTER_VISIBLE: "true"
+      PSB_TEXT: "" # 填写该网站的实际公安备案号；为空时隐藏文字和警徽
+      PSB_URL: "https://beian.mps.gov.cn/#/query/webSearch"

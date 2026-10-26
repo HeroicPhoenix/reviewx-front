@@ -28,6 +28,9 @@ ENV CLIENT_MAX_BODY_SIZE=55m
 ENV ICP_FOOTER_VISIBLE=true
 ENV ICP_TEXT=
 ENV ICP_URL=https://beian.miit.gov.cn/
+ENV PSB_FOOTER_VISIBLE=true
+ENV PSB_TEXT=
+ENV PSB_URL=https://beian.mps.gov.cn/#/query/webSearch
 
 # ================================
 # 生成 Nginx 配置脚本
@@ -44,6 +47,11 @@ RUN printf '%s\n' \
 '' \
 '    root /usr/share/nginx/html;' \
 '    index index.html;' \
+'' \
+'    location = /config.js {' \
+'        add_header Cache-Control "no-store" always;' \
+'        try_files \$uri =404;' \
+'    }' \
 '' \
 '    # ===== 静态资源，绝不走 index.html =====' \
 '    location /assets/ {' \
@@ -103,12 +111,18 @@ RUN printf '%s\n' \
 'ICP_FOOTER_VISIBLE_JS=$(escape_js "${ICP_FOOTER_VISIBLE}")' \
 'ICP_TEXT_JS=$(escape_js "${ICP_TEXT}")' \
 'ICP_URL_JS=$(escape_js "${ICP_URL}")' \
+'PSB_FOOTER_VISIBLE_JS=$(escape_js "${PSB_FOOTER_VISIBLE}")' \
+'PSB_TEXT_JS=$(escape_js "${PSB_TEXT}")' \
+'PSB_URL_JS=$(escape_js "${PSB_URL}")' \
 '' \
 'printf "window.__APP_CONFIG__ = {\n" > /usr/share/nginx/html/config.js' \
-'printf "  API_BASE_URL: \"${API_BASE_URL_JS}\",\n" >> /usr/share/nginx/html/config.js' \
-'printf "  ICP_FOOTER_VISIBLE: \"${ICP_FOOTER_VISIBLE_JS}\",\n" >> /usr/share/nginx/html/config.js' \
-'printf "  ICP_TEXT: \"${ICP_TEXT_JS}\",\n" >> /usr/share/nginx/html/config.js' \
-'printf "  ICP_URL: \"${ICP_URL_JS}\"\n" >> /usr/share/nginx/html/config.js' \
+'printf "  API_BASE_URL: \"%s\",\n" "${API_BASE_URL_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  ICP_FOOTER_VISIBLE: \"%s\",\n" "${ICP_FOOTER_VISIBLE_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  ICP_TEXT: \"%s\",\n" "${ICP_TEXT_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  ICP_URL: \"%s\",\n" "${ICP_URL_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  PSB_FOOTER_VISIBLE: \"%s\",\n" "${PSB_FOOTER_VISIBLE_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  PSB_TEXT: \"%s\",\n" "${PSB_TEXT_JS}" >> /usr/share/nginx/html/config.js' \
+'printf "  PSB_URL: \"%s\"\n" "${PSB_URL_JS}" >> /usr/share/nginx/html/config.js' \
 'printf "};\n" >> /usr/share/nginx/html/config.js' \
 > /docker-entrypoint.d/40-generate-config.sh
 
